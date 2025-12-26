@@ -343,6 +343,7 @@
       let remainingSeconds = workMinutes * 60;
       let isRunning = false;
       let intervalId = null;
+      let lastTickTime = null;
       let totalWorkSeconds = 0;
       let totalBreakSeconds = 0;
       let audioCtx = null;
@@ -518,17 +519,34 @@
         if (!isRunning) {
           return;
         }
-        remainingSeconds -= 1;
-        if (currentMode === "work") {
-          totalWorkSeconds += 1;
-        } else {
-          totalBreakSeconds += 1;
+        const now = performance.now();
+        if (lastTickTime === null) {
+          lastTickTime = now;
+          return;
         }
-        if (remainingSeconds <= 0) {
-          const nextMode = currentMode === "work" ? "break" : "work";
-          setMode(nextMode);
-          remainingSeconds = (nextMode === "work" ? workMinutes : breakMinutes) * 60;
-          playBeepSequence();
+        const elapsedSeconds = Math.floor((now - lastTickTime) / 1000);
+        if (elapsedSeconds <= 0) {
+          return;
+        }
+        lastTickTime += elapsedSeconds * 1000;
+        let remainingToApply = elapsedSeconds;
+        while (remainingToApply > 0) {
+          if (remainingSeconds > 0) {
+            const consume = Math.min(remainingToApply, remainingSeconds);
+            remainingSeconds -= consume;
+            remainingToApply -= consume;
+            if (currentMode === "work") {
+              totalWorkSeconds += consume;
+            } else {
+              totalBreakSeconds += consume;
+            }
+          }
+          if (remainingSeconds === 0) {
+            const nextMode = currentMode === "work" ? "break" : "work";
+            setMode(nextMode);
+            remainingSeconds = (nextMode === "work" ? workMinutes : breakMinutes) * 60;
+            playBeepSequence();
+          }
         }
         updateTimer();
         updateTotals();
@@ -541,6 +559,7 @@
         }
         isRunning = true;
         initAudio();
+        lastTickTime = performance.now();
         intervalId = setInterval(tick, 1000);
         persistState();
         updateTimer();
@@ -553,6 +572,7 @@
         isRunning = false;
         clearInterval(intervalId);
         intervalId = null;
+        lastTickTime = null;
         persistState();
         updateTimer();
       };
@@ -561,6 +581,9 @@
         const nextMode = currentMode === "work" ? "break" : "work";
         setMode(nextMode);
         remainingSeconds = (nextMode === "work" ? workMinutes : breakMinutes) * 60;
+        if (isRunning) {
+          lastTickTime = performance.now();
+        }
         persistState();
         updateTimer();
       };
